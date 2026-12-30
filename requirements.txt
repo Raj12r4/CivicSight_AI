@@ -1,0 +1,26 @@
+# Core Application & Configuration
+streamlit>=1.38.0
+pillow>=10.0.0
+python-dotenv>=1.0.0
+pydantic>=2.0.0
+requests>=2.31.0
+
+# Data Visualization & Analytics
+pandas>=2.0.0
+altair>=5.0.0
+numpy>=1.24.0
+
+# Multimodal AI (Gemini API)
+google-genai>=1.0.0
+
+# Interactive Map & Browser Geolocation
+folium>=0.17.0
+streamlit-folium>=0.23.0
+streamlit-js-eval>=0.1.7
+
+# Municipal Document Processing (PDF Extraction; OCR uses system tesseract-ocr)
+PyMuPDF>=1.24.0
+
+# RAG Pipeline (Embeddings & Vector Store)
+sentence-transformers>=3.0.0
+faiss-cpu>=1.8.0
