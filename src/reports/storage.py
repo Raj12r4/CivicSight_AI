@@ -69,7 +69,7 @@ def save_evidence_image(
     target_dir = Path(evidence_dir) if evidence_dir else Path(EVIDENCE_DIR)
     target_dir.mkdir(parents=True, exist_ok=True)
     ext = Path(filename or "evidence.png").suffix.lower()
-    if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+    if ext not in {".jpg", ".jpeg", ".png", ".webp", ".heif", ".heic", ".mpo"}:
         ext = ".png"
     safe_ref = re.sub(r"[^A-Za-z0-9_-]+", "_", reference_code or "evidence")
     out_path = target_dir / f"{safe_ref}{ext}"

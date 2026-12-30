@@ -105,6 +105,7 @@ from src.vision import (
     ServiceUnavailableError,
     VisionAnalysisError,
     analyze_civic_image,
+    open_and_normalize_image,
 )
 
 SEVERITY_COLORS = {
@@ -289,14 +290,11 @@ def render_header() -> None:
 
 
 def render_image_preview(uploaded_file) -> Optional[Image.Image]:
-    """Safely open and display the uploaded image with basic metadata."""
+    """Safely open (including HEIF/HEIC/MPO), orient, and preview the uploaded image."""
     try:
-        image = Image.open(uploaded_file)
-    except UnidentifiedImageError:
-        st.error(
-            "The uploaded file could not be read as a valid image. "
-            "Please upload a JPG, PNG, or WEBP file."
-        )
+        image, detected_format = open_and_normalize_image(uploaded_file)
+    except InvalidImageError as exc:
+        st.error(str(exc))
         return None
 
     st.subheader("Uploaded Image Preview")
@@ -307,7 +305,7 @@ def render_image_preview(uploaded_file) -> Optional[Image.Image]:
     )
 
     col_format, col_size = st.columns(2)
-    col_format.metric("Image Format", image.format or "Unknown")
+    col_format.metric("Image Format", detected_format or "Unknown")
     file_size_kb = uploaded_file.size / 1024
     col_size.metric("File Size", f"{file_size_kb:.1f} KB")
     return image
@@ -757,7 +755,7 @@ def render_report_issue_tab(store: ReportStore) -> None:
     uploaded_file = st.file_uploader(
         "Upload a photo of the civic issue",
         type=list(SUPPORTED_IMAGE_TYPES),
-        help="Supported formats: JPG, JPEG, PNG, and WEBP.",
+        help="Supported formats: JPG, JPEG, PNG, WEBP, HEIF, HEIC, and MPO.",
     )
 
     if uploaded_file is not None:

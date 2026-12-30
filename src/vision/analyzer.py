@@ -18,8 +18,16 @@ import os
 import time
 from typing import Any, Literal, Optional, Tuple
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field, ValidationError
+
+try:
+    from pillow_heif import register_heif_opener
+
+    register_heif_opener()
+    HEIF_SUPPORT_AVAILABLE = True
+except ImportError:
+    HEIF_SUPPORT_AVAILABLE = False
 
 from app.config import (
     GEMINI_FALLBACK_MODEL,
@@ -51,6 +59,9 @@ SUPPORTED_PIL_FORMATS = {
     "JPG": "image/jpeg",
     "PNG": "image/png",
     "WEBP": "image/webp",
+    "HEIF": "image/jpeg",
+    "HEIC": "image/jpeg",
+    "MPO": "image/jpeg",
 }
 
 # HTTP status codes considered temporary and safe to retry with backoff.
@@ -258,11 +269,12 @@ def format_user_friendly_error(exc: Exception, secret: str = "") -> str:
     return "Unable to complete AI analysis right now. Please try again later."
 
 
-def prepare_image_bytes(image_source: Any) -> Tuple[bytes, str]:
-    """Validate and convert an uploaded image into (bytes, mime_type).
+def open_and_normalize_image(image_source: Any) -> Tuple[Image.Image, str]:
+    """Decode an image (including HEIF, HEIC, and MPO), apply EXIF orientation,
+    and return `(pil_image, detected_format)`.
 
-    Accepts a file-like object (e.g. Streamlit UploadedFile), raw bytes,
-    or a Pillow Image instance.
+    Validates actual image content rather than trusting the filename extension.
+    For multi-picture MPO containers, selects the primary frame (index 0).
     """
     try:
         if isinstance(image_source, Image.Image):
@@ -280,26 +292,78 @@ def prepare_image_bytes(image_source: Any) -> Tuple[bytes, str]:
                 image_source.seek(0)
     except UnidentifiedImageError as exc:
         raise InvalidImageError(
-            "The uploaded file is not a valid image. Please upload a JPG, PNG, or WEBP file."
+            "The uploaded file is not a valid image. Please upload a JPG, JPEG, "
+            "PNG, WEBP, HEIF, HEIC, or MPO file."
         ) from exc
     except Exception as exc:
         raise InvalidImageError(
             "Could not read the uploaded image. Please try another file."
         ) from exc
 
-    mime_type = SUPPORTED_PIL_FORMATS.get(img_format)
-    if not mime_type:
+    if img_format not in SUPPORTED_PIL_FORMATS:
         raise InvalidImageError(
             f"Unsupported image format '{img_format or 'Unknown'}'. "
-            "Supported formats are JPEG, PNG, and WEBP."
+            "Supported formats are JPEG, PNG, WEBP, HEIF, HEIC, and MPO."
         )
 
-    save_format = "JPEG" if mime_type == "image/jpeg" else img_format
-    buffer = io.BytesIO()
+    # For multi-picture containers (e.g., MPO), explicitly select the primary frame.
+    if img_format == "MPO" or getattr(pil_image, "n_frames", 1) > 1:
+        try:
+            pil_image.seek(0)
+        except Exception:
+            pass
 
-    # JPEG does not support alpha channels (e.g. RGBA PNG re-saved as JPEG).
-    image_to_save = pil_image.convert("RGB") if save_format == "JPEG" and pil_image.mode != "RGB" else pil_image
-    image_to_save.save(buffer, format=save_format)
+    # Force full pixel decoding before EXIF transpose so corrupt streams fail cleanly.
+    try:
+        pil_image.load()
+        oriented = ImageOps.exif_transpose(pil_image)
+    except Exception as exc:
+        raise InvalidImageError(
+            "The uploaded image appears corrupted or incomplete and could not be decoded."
+        ) from exc
+
+    return oriented, img_format
+
+
+def _to_rgb_for_jpeg(pil_image: Image.Image) -> Image.Image:
+    """Convert any color mode (including RGBA/LA/P transparency) cleanly to RGB."""
+    if pil_image.mode == "RGB":
+        return pil_image
+    if pil_image.mode in ("RGBA", "LA") or (
+        pil_image.mode == "P" and "transparency" in pil_image.info
+    ):
+        rgba = pil_image.convert("RGBA")
+        background = Image.new("RGB", rgba.size, (255, 255, 255))
+        background.paste(rgba, mask=rgba.split()[-1])
+        return background
+    return pil_image.convert("RGB")
+
+
+def prepare_image_bytes(image_source: Any) -> Tuple[bytes, str]:
+    """Validate and convert an uploaded image into Gemini-compatible `(bytes, mime_type)`.
+
+    Accepts JPEG, PNG, WEBP, HEIF, HEIC, and MPO. HEIF, HEIC, and MPO are
+    converted to high-quality JPEG (`quality=95`) for broad API compatibility
+    while preserving EXIF orientation.
+    """
+    pil_image, img_format = open_and_normalize_image(image_source)
+    mime_type = SUPPORTED_PIL_FORMATS[img_format]
+    save_format = "JPEG" if mime_type == "image/jpeg" else img_format
+
+    buffer = io.BytesIO()
+    if save_format == "JPEG":
+        _to_rgb_for_jpeg(pil_image).save(buffer, format="JPEG", quality=95)
+    elif save_format == "PNG":
+        image_to_save = (
+            pil_image if pil_image.mode in ("RGB", "RGBA", "L", "LA") else pil_image.convert("RGBA")
+        )
+        image_to_save.save(buffer, format="PNG")
+    else:
+        image_to_save = (
+            pil_image if pil_image.mode in ("RGB", "RGBA") else pil_image.convert("RGB")
+        )
+        image_to_save.save(buffer, format="WEBP", quality=95)
+
     return buffer.getvalue(), mime_type
 
 

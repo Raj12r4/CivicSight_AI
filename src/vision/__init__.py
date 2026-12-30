@@ -2,6 +2,7 @@
 
 from src.vision.analyzer import (
     CivicIssueAnalysis,
+    HEIF_SUPPORT_AVAILABLE,
     InvalidImageError,
     InvalidResponseError,
     MissingAPIKeyError,
@@ -11,12 +12,14 @@ from src.vision.analyzer import (
     build_prompt,
     format_user_friendly_error,
     is_retryable_error,
+    open_and_normalize_image,
     parse_analysis_response,
     prepare_image_bytes,
 )
 
 __all__ = [
     "CivicIssueAnalysis",
+    "HEIF_SUPPORT_AVAILABLE",
     "InvalidImageError",
     "InvalidResponseError",
     "MissingAPIKeyError",
@@ -26,6 +29,7 @@ __all__ = [
     "build_prompt",
     "format_user_friendly_error",
     "is_retryable_error",
+    "open_and_normalize_image",
     "parse_analysis_response",
     "prepare_image_bytes",
 ]

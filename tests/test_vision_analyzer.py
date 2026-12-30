@@ -83,6 +83,51 @@ class TestPromptAndImageHelpers(unittest.TestCase):
         with self.assertRaises(InvalidImageError):
             prepare_image_bytes(bmp_bytes)
 
+    def test_prepare_image_bytes_supports_webp_heif_heic_mpo(self):
+        import pillow_heif
+
+        pillow_heif.register_heif_opener()
+
+        # WEBP
+        webp_bytes, webp_mime = prepare_image_bytes(_make_image_bytes("WEBP"))
+        self.assertTrue(len(webp_bytes) > 0)
+        self.assertEqual(webp_mime, "image/webp")
+
+        # HEIF / HEIC encoded via pillow-heif
+        heif_buf = io.BytesIO()
+        Image.new("RGB", (32, 32), color="navy").save(heif_buf, format="HEIF")
+        heif_data = heif_buf.getvalue()
+        out_bytes, out_mime = prepare_image_bytes(heif_data)
+        self.assertTrue(len(out_bytes) > 0)
+        self.assertEqual(out_mime, "image/jpeg")
+
+        # MPO (multi-picture container saved using Pillow's MPO format)
+        mpo_buf = io.BytesIO()
+        frame1 = Image.new("RGB", (32, 32), color="red")
+        frame2 = Image.new("RGB", (32, 32), color="blue")
+        frame1.save(mpo_buf, format="MPO", save_all=True, append_images=[frame2])
+        mpo_out, mpo_mime = prepare_image_bytes(mpo_buf.getvalue())
+        self.assertTrue(len(mpo_out) > 0)
+        self.assertEqual(mpo_mime, "image/jpeg")
+
+    def test_prepare_image_bytes_handles_rgba_and_exif_orientation(self):
+        # RGBA PNG passed cleanly
+        rgba_bytes, rgba_mime = prepare_image_bytes(_make_image_bytes("PNG", mode="RGBA"))
+        self.assertTrue(len(rgba_bytes) > 0)
+        self.assertEqual(rgba_mime, "image/png")
+
+        # JPEG with EXIF Orientation=6 (90 deg CW) should transpose dimensions (40x20 -> 20x40)
+        img = Image.new("RGB", (40, 20), color="green")
+        exif = img.getexif()
+        exif[274] = 6  # Orientation tag
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", exif=exif)
+        from src.vision.analyzer import open_and_normalize_image
+
+        oriented, fmt = open_and_normalize_image(buf.getvalue())
+        self.assertEqual(fmt, "JPEG")
+        self.assertEqual(oriented.size, (20, 40))
+
 
 class TestResponseParsing(unittest.TestCase):
     def test_parse_valid_json(self):

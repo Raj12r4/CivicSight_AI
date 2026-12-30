@@ -24,8 +24,8 @@ load_dotenv(PROJECT_ROOT / ".env")
 APP_TITLE = "CivicSight AI"
 APP_SUBTITLE = "Multimodal Civic Issue Detection and Evidence Assistant"
 
-# Supported image upload formats
-SUPPORTED_IMAGE_TYPES = ("jpg", "jpeg", "png", "webp")
+# Supported image upload formats (including iPhone HEIF/HEIC and MPO)
+SUPPORTED_IMAGE_TYPES = ("jpg", "jpeg", "png", "webp", "heif", "heic", "mpo")
 
 # Supported civic issue categories (10 predefined + custom issue detection)
 ISSUE_CATEGORIES = (

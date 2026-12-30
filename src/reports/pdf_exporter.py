@@ -16,6 +16,7 @@ import fitz  # PyMuPDF
 from PIL import Image
 
 from src.reports.models import StructuredComplaint
+from src.vision.analyzer import open_and_normalize_image
 
 PAGE_WIDTH = 595.0   # A4 portrait (pt)
 PAGE_HEIGHT = 842.0
@@ -157,12 +158,13 @@ class _PDFWriter:
             return
 
         try:
-            with Image.open(io.BytesIO(image_bytes)) as img:
-                rgb = img.convert("RGB")
-                w_px, h_px = rgb.size
-                png_buf = io.BytesIO()
-                rgb.save(png_buf, format="PNG")
-                png_bytes = png_buf.getvalue()
+            rgb, _ = open_and_normalize_image(image_bytes)
+            if rgb.mode != "RGB":
+                rgb = rgb.convert("RGB")
+            w_px, h_px = rgb.size
+            png_buf = io.BytesIO()
+            rgb.save(png_buf, format="PNG")
+            png_bytes = png_buf.getvalue()
         except Exception:
             self.draw_paragraph("Attached photograph could not be embedded in the PDF.", fontsize=8.8, color=TEXT_MUTED)
             return
