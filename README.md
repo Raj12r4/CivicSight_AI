@@ -55,7 +55,7 @@ flowchart LR
 | Layer | Technology |
 | --- | --- |
 | Language | Python 3.9+ |
-| Frontend & Theme | Streamlit + custom CSS (`app/styles.py`) |
+| Frontend & Theme | Streamlit + custom CSS |
 | Charts & Analytics | Altair, Pandas, NumPy |
 | Maps & Geolocation | Folium, `streamlit-folium`, `streamlit-js-eval`, OpenStreetMap / Nominatim |
 | Multimodal AI | Google Gen AI SDK (`google-genai`) — `gemini-3.8-flash` (fallback: `gemini-3.5-flash-lite`) |
